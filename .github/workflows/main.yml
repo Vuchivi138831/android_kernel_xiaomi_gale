@@ -1,4 +1,4 @@
-name: Build Kernel (gale - GCC)
+name: Build Kernel (gale - Clang)
 
 on:
   workflow_dispatch:
@@ -11,18 +11,18 @@ jobs:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
 
-      - name: Install Dependencies, GCC & Python 2
+      - name: Install Dependencies, Clang & Python 2
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git \
             libssl-dev libncurses5-dev lz4 unzip wget zip zstd \
-            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
+            clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
             python3 python2
 
           # Trỏ mặc định lệnh 'python' sang python2 cho các script build MediaTek
           sudo ln -sf /usr/bin/python2 /usr/bin/python
           python --version
-          aarch64-linux-gnu-gcc --version
+          clang --version
 
       - name: Build Kernel
         run: |
@@ -31,14 +31,22 @@ jobs:
 
           MAKE_ARGS="O=out \
             ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip"
 
           # Nạp cấu hình gale_defconfig
           make -j$(nproc) $MAKE_ARGS gale_defconfig
 
-          # Bật KALLSYMS_ALL cho manual hook và tắt LTO Clang (nếu defconfig có bật sẵn)
-          scripts/config --file out/.config -e KALLSYMS -e KALLSYMS_ALL -d LTO_CLANG -d THINLTO
+          # Bật KALLSYMS_ALL cho manual hook của BakaSU
+          scripts/config --file out/.config -e KALLSYMS -e KALLSYMS_ALL
           make -j$(nproc) $MAKE_ARGS olddefconfig
 
           # Tiến hành biên dịch
