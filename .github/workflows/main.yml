@@ -10,25 +10,27 @@ jobs:
     steps:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Python 2
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git \
-            libssl-dev libncurses5-dev lz4 python3 python-is-python3 unzip wget zip zstd
+            libssl-dev libncurses5-dev lz4 unzip wget zip zstd \
+            python3 python2
+
+          # Trỏ mặc định lệnh 'python' sang python2 để tránh lỗi script build cũ của MediaTek
+          sudo ln -sf /usr/bin/python2 /usr/bin/python
 
       - name: Setup Clang and GCC Toolchains
         run: |
-          mkdir -p toolchains
+          mkdir -p toolchains/clang
           
-          # Tải AOSP Clang (r416183b rất ổn định cho MediaTek 4.19)
-          git clone --depth=1 https://googlesource.com -b master-kernel-build-2021 clang-repo
-          mv clang-repo/clang-r416183b toolchains/clang
-          rm -rf clang-repo
+          # Tải trực tiếp gói nén AOSP Clang r416183b
+          wget -q https://googlesource.com -O clang.tar.gz
+          tar -xzf clang.tar.gz -C toolchains/clang
+          rm clang.tar.gz
 
-          # Tải GCC 64-bit và 32-bit hỗ trợ cross-compile cho MediaTek
+          # Tải GCC 64-bit và 32-bit đầy đủ đường dẫn từ LineageOS
           git clone --depth=1 https://github.com toolchains/gcc64
           git clone --depth=1 https://github.com toolchains/gcc32
 
@@ -38,7 +40,6 @@ jobs:
           export SUBARCH=arm64
           export PATH="$PWD/toolchains/clang/bin:$PWD/toolchains/gcc64/bin:$PWD/toolchains/gcc32/bin:$PATH"
 
-          # Thiết lập biến môi trường biên dịch
           MAKE_ARGS="O=out \
             ARCH=arm64 \
             CC=clang \
@@ -55,7 +56,7 @@ jobs:
           # Nạp cấu hình gale_defconfig
           make -j$(nproc) $MAKE_ARGS gale_defconfig
 
-          # Bật sẵn CONFIG_KALLSYMS_ALL=y để KernelSU/BakaSU tra cứu symbol không bị lỗi
+          # Bật KALLSYMS_ALL cho manual hook và tắt cảnh báo lỗi biên dịch (Werror) nếu có
           scripts/config --file out/.config -e KALLSYMS -e KALLSYMS_ALL
           make -j$(nproc) $MAKE_ARGS olddefconfig
 
