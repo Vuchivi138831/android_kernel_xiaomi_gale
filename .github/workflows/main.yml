@@ -1,4 +1,4 @@
-name: Build Kernel (gale - Clang)
+name: Build Kernel (gale - Fast Clang)
 
 on:
   workflow_dispatch:
@@ -24,6 +24,12 @@ jobs:
           python --version
           clang --version
 
+      - name: Strip Heavy Compiler Flags (Polly)
+        run: |
+          # Gỡ bỏ các cờ Polly bị gắn cứng trong Makefile gốc để tránh ngốn RAM/CPU
+          sed -i 's/-mllvm -polly[^ ]*//g' Makefile
+          sed -i 's/-polly[^ ]*//g' Makefile
+
       - name: Build Kernel
         run: |
           export ARCH=arm64
@@ -45,8 +51,17 @@ jobs:
           # Nạp cấu hình gale_defconfig
           make -j$(nproc) $MAKE_ARGS gale_defconfig
 
-          # Bật KALLSYMS_ALL cho manual hook của BakaSU
-          scripts/config --file out/.config -e KALLSYMS -e KALLSYMS_ALL
+          # Bật KALLSYMS_ALL cho BakaSU, đồng thời tắt triệt để toàn bộ LTO
+          scripts/config --file out/.config \
+            -e KALLSYMS \
+            -e KALLSYMS_ALL \
+            -e LTO_NONE \
+            -d LTO \
+            -d LTO_CLANG \
+            -d LTO_CLANG_THIN \
+            -d LTO_CLANG_FULL \
+            -d THINLTO \
+            -d LLVM_POLLY
           make -j$(nproc) $MAKE_ARGS olddefconfig
 
           # Tiến hành biên dịch
