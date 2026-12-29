@@ -1,0 +1,73 @@
+name: Build Kernel (gale)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Kernel Source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git \
+            libssl-dev libncurses5-dev lz4 python3 python-is-python3 unzip wget zip zstd
+
+      - name: Setup Clang and GCC Toolchains
+        run: |
+          mkdir -p toolchains
+          
+          # Tải AOSP Clang (r416183b rất ổn định cho MediaTek 4.19)
+          git clone --depth=1 https://googlesource.com -b master-kernel-build-2021 clang-repo
+          mv clang-repo/clang-r416183b toolchains/clang
+          rm -rf clang-repo
+
+          # Tải GCC 64-bit và 32-bit hỗ trợ cross-compile cho MediaTek
+          git clone --depth=1 https://github.com toolchains/gcc64
+          git clone --depth=1 https://github.com toolchains/gcc32
+
+      - name: Build Kernel
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export PATH="$PWD/toolchains/clang/bin:$PWD/toolchains/gcc64/bin:$PWD/toolchains/gcc32/bin:$PATH"
+
+          # Thiết lập biến môi trường biên dịch
+          MAKE_ARGS="O=out \
+            ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-android- \
+            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip"
+
+          # Nạp cấu hình gale_defconfig
+          make -j$(nproc) $MAKE_ARGS gale_defconfig
+
+          # Bật sẵn CONFIG_KALLSYMS_ALL=y để KernelSU/BakaSU tra cứu symbol không bị lỗi
+          scripts/config --file out/.config -e KALLSYMS -e KALLSYMS_ALL
+          make -j$(nproc) $MAKE_ARGS olddefconfig
+
+          # Tiến hành biên dịch
+          make -j$(nproc) $MAKE_ARGS
+
+      - name: Check Output & Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gale-kernel-image
+          path: |
+            out/arch/arm64/boot/Image.gz-dtb
+            out/arch/arm64/boot/Image.gz
+            out/arch/arm64/boot/Image
+          if-no-files-found: error
