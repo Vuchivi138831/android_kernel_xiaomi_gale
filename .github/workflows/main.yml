@@ -5,7 +5,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout Kernel Source
@@ -18,8 +18,9 @@ jobs:
             libssl-dev libncurses5-dev lz4 unzip wget zip zstd \
             python3 python2
 
-          # Trỏ mặc định lệnh 'python' sang python2 để tránh lỗi script build cũ của MediaTek
+          # Trỏ mặc định lệnh 'python' sang python2 cho các script build MediaTek
           sudo ln -sf /usr/bin/python2 /usr/bin/python
+          python --version
 
       - name: Setup Clang and GCC Toolchains
         run: |
@@ -56,7 +57,7 @@ jobs:
           # Nạp cấu hình gale_defconfig
           make -j$(nproc) $MAKE_ARGS gale_defconfig
 
-          # Bật KALLSYMS_ALL cho manual hook và tắt cảnh báo lỗi biên dịch (Werror) nếu có
+          # Bật KALLSYMS_ALL cho manual hook
           scripts/config --file out/.config -e KALLSYMS -e KALLSYMS_ALL
           make -j$(nproc) $MAKE_ARGS olddefconfig
 
