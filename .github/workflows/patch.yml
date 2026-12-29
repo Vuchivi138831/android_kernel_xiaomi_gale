@@ -1,0 +1,44 @@
+name: Apply Kernel Patch
+
+on:
+  workflow_dispatch: # Cho phép kích hoạt chạy thủ công trên tab Actions của GitHub
+
+# Cấp quyền ghi cho GitHub Actions để có thể commit và push lên repo
+permissions:
+  contents: write
+
+jobs:
+  apply-patch:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout mã nguồn kernel
+        uses: actions/checkout@v4
+
+      - name: Kiểm tra và áp dụng kernel-4.19.patch
+        run: |
+          if [ ! -f "kernel-4.19.patch" ]; then
+            echo "Lỗi: Không tìm thấy tệp kernel-4.19.patch ở thư mục gốc!"
+            exit 1
+          fi
+          
+          # Áp dụng bản vá (dùng -p1 chuẩn cho git diff)
+          patch -p1 --fuzz=0 < kernel-4.19.patch
+          
+          # Xóa tệp patch sau khi vá xong để giữ repo sạch (tùy chọn, bỏ dòng dưới nếu muốn giữ lại)
+          rm -f kernel-4.19.patch
+
+      - name: Commit và Push thay đổi
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@https://github.com"
+          
+          git add .
+          
+          # Chỉ commit và push nếu có sự thay đổi thực sự trong mã nguồn
+          if ! git diff --staged --quiet; then
+            git commit -m "Apply kernel-4.19.patch"
+            git push
+          else
+            echo "Không có thay đổi nào để commit."
+          fi
