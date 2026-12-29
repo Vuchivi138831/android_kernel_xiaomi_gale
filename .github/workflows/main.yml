@@ -1,4 +1,4 @@
-name: Build Kernel (gale)
+name: Build Kernel (gale - GCC)
 
 on:
   workflow_dispatch:
@@ -11,54 +11,34 @@ jobs:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
 
-      - name: Install Dependencies & Python 2
+      - name: Install Dependencies, GCC & Python 2
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git \
             libssl-dev libncurses5-dev lz4 unzip wget zip zstd \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
             python3 python2
 
           # Trỏ mặc định lệnh 'python' sang python2 cho các script build MediaTek
           sudo ln -sf /usr/bin/python2 /usr/bin/python
           python --version
-
-      - name: Setup Clang and GCC Toolchains
-        run: |
-          mkdir -p toolchains/clang
-          
-          # Tải trực tiếp gói nén AOSP Clang r416183b
-          wget -q https://googlesource.com -O clang.tar.gz
-          tar -xzf clang.tar.gz -C toolchains/clang
-          rm clang.tar.gz
-
-          # Tải GCC 64-bit và 32-bit đầy đủ đường dẫn từ LineageOS
-          git clone --depth=1 https://github.com toolchains/gcc64
-          git clone --depth=1 https://github.com toolchains/gcc32
+          aarch64-linux-gnu-gcc --version
 
       - name: Build Kernel
         run: |
           export ARCH=arm64
           export SUBARCH=arm64
-          export PATH="$PWD/toolchains/clang/bin:$PWD/toolchains/gcc64/bin:$PWD/toolchains/gcc32/bin:$PATH"
 
           MAKE_ARGS="O=out \
             ARCH=arm64 \
-            CC=clang \
-            CLANG_TRIPLE=aarch64-linux-gnu- \
-            CROSS_COMPILE=aarch64-linux-android- \
-            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
-            LD=ld.lld \
-            AR=llvm-ar \
-            NM=llvm-nm \
-            OBJCOPY=llvm-objcopy \
-            OBJDUMP=llvm-objdump \
-            STRIP=llvm-strip"
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
 
           # Nạp cấu hình gale_defconfig
           make -j$(nproc) $MAKE_ARGS gale_defconfig
 
-          # Bật KALLSYMS_ALL cho manual hook
-          scripts/config --file out/.config -e KALLSYMS -e KALLSYMS_ALL
+          # Bật KALLSYMS_ALL cho manual hook và tắt LTO Clang (nếu defconfig có bật sẵn)
+          scripts/config --file out/.config -e KALLSYMS -e KALLSYMS_ALL -d LTO_CLANG -d THINLTO
           make -j$(nproc) $MAKE_ARGS olddefconfig
 
           # Tiến hành biên dịch
