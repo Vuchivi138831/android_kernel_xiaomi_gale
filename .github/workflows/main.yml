@@ -72,7 +72,5 @@ jobs:
         with:
           name: gale-kernel-image
           path: |
-            out/arch/arm64/boot/Image.gz-dtb
-            out/arch/arm64/boot/Image.gz
             out/arch/arm64/boot/Image
           if-no-files-found: error
